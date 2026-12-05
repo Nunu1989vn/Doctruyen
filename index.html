@@ -18,7 +18,7 @@
     main {
       max-width: 720px;
       margin: 0 auto;
-      padding: 24px 18px 80px;
+      padding: 24px 18px 100px;
     }
 
     header h1 {
@@ -37,16 +37,22 @@
       padding: 12px;
       background-color: #303030;
       border-radius: 8px;
+      align-items: center;
     }
 
-    .reader-bar button {
+    .reader-bar button,
+    .reader-bar select {
       background-color: #444444;
       color: #ffffff;
       border: 1px solid #5a5a5a;
       border-radius: 6px;
-      padding: 8px 14px;
+      padding: 8px 12px;
       font-size: 0.95rem;
       cursor: pointer;
+    }
+
+    .reader-bar select {
+      max-width: 100%;
     }
 
     .reader-bar button:active {
@@ -58,6 +64,16 @@
       margin-bottom: 1.25em;
       text-align: left;
       color: #f2f2f2;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border-left: 3px solid transparent;
+      transition: background-color 0.25s ease, border-color 0.25s ease;
+    }
+
+    .chapter-content p.active-paragraph {
+      background-color: #383838;
+      border-left-color: #6ea8fe;
+      color: #ffffff;
     }
   </style>
 </head>
@@ -73,6 +89,21 @@
         <button id="btn-play" type="button">Đọc truyện</button>
         <button id="btn-pause" type="button">Tạm dừng / Tiếp tục</button>
         <button id="btn-stop" type="button">Dừng</button>
+
+        <select id="voice-select" aria-label="Chọn giọng đọc">
+          <option value="">Giọng đọc mặc định</option>
+        </select>
+
+        <select id="speed-select" aria-label="Tốc độ phát">
+          <option value="0.5">0.5x</option>
+          <option value="0.8">0.8x</option>
+          <option value="1" selected>1x</option>
+          <option value="1.2">1.2x</option>
+          <option value="1.5">1.5x</option>
+          <option value="2">2x</option>
+          <option value="3">3x</option>
+          <option value="4">4x</option>
+        </select>
       </div>
 
       <div class="chapter-content" id="chapter-text">
@@ -199,37 +230,91 @@
       const playBtn = document.getElementById("btn-play");
       const pauseBtn = document.getElementById("btn-pause");
       const stopBtn = document.getElementById("btn-stop");
-      const paragraphs = Array.from(document.querySelectorAll("#chapter-text p")).map(p => p.textContent.trim()).filter(Boolean);
+      const voiceSelect = document.getElementById("voice-select");
+      const speedSelect = document.getElementById("speed-select");
+      const paragraphElements = Array.from(document.querySelectorAll("#chapter-text p"));
 
-      if (!synth || !paragraphs.length) {
+      if (!synth || !paragraphElements.length) {
         if (playBtn) playBtn.textContent = "Trình duyệt không hỗ trợ đọc";
         return;
       }
 
       let currentIndex = 0;
       let isPlaying = false;
+      let availableVoices = [];
 
-      function pickVietnameseVoice() {
-        const voices = synth.getVoices();
-        return voices.find(v => v.lang && v.lang.toLowerCase().startsWith("vi")) || null;
+      function clearHighlight() {
+        paragraphElements.forEach(el => el.classList.remove("active-paragraph"));
+      }
+
+      function highlightAndScroll(index) {
+        clearHighlight();
+        const target = paragraphElements[index];
+        if (!target) return;
+        target.classList.add("active-paragraph");
+        target.scrollIntoView({
+          behavior: "smooth",
+          block: "center"
+        });
+      }
+
+      function populateVoices() {
+        availableVoices = synth.getVoices() || [];
+        const previousValue = voiceSelect.value;
+
+        voiceSelect.innerHTML = "";
+        const defaultOpt = document.createElement("option");
+        defaultOpt.value = "";
+        defaultOpt.textContent = "Giọng đọc mặc định";
+        voiceSelect.appendChild(defaultOpt);
+
+        const viVoices = availableVoices.filter(v => v.lang && v.lang.toLowerCase().startsWith("vi"));
+        const listToShow = viVoices.length ? viVoices : availableVoices;
+
+        listToShow.forEach((voice) => {
+          const opt = document.createElement("option");
+          opt.value = voice.voiceURI || voice.name;
+          opt.textContent = `${voice.name} (${voice.lang})`;
+          voiceSelect.appendChild(opt);
+        });
+
+        if (previousValue) {
+          voiceSelect.value = previousValue;
+        }
+      }
+
+      function pickSelectedVoice() {
+        const chosen = voiceSelect.value;
+        if (chosen) {
+          return availableVoices.find(v => (v.voiceURI || v.name) === chosen) || null;
+        }
+        return availableVoices.find(v => v.lang && v.lang.toLowerCase().startsWith("vi")) || null;
       }
 
       function speakFrom(index) {
-        if (index >= paragraphs.length) {
+        if (index >= paragraphElements.length) {
           isPlaying = false;
           currentIndex = 0;
+          clearHighlight();
           playBtn.textContent = "Đọc truyện";
           return;
         }
 
+        const text = paragraphElements[index].textContent.trim();
+        if (!text) {
+          speakFrom(index + 1);
+          return;
+        }
+
         currentIndex = index;
+        highlightAndScroll(currentIndex);
         synth.cancel();
 
-        const utterance = new SpeechSynthesisUtterance(paragraphs[currentIndex]);
+        const utterance = new SpeechSynthesisUtterance(text);
         utterance.lang = "vi-VN";
-        const viVoice = pickVietnameseVoice();
-        if (viVoice) utterance.voice = viVoice;
-        utterance.rate = 1.0;
+        const selectedVoice = pickSelectedVoice();
+        if (selectedVoice) utterance.voice = selectedVoice;
+        utterance.rate = parseFloat(speedSelect.value) || 1;
 
         utterance.onend = function () {
           if (isPlaying) {
@@ -238,49 +323,4 @@
         };
 
         utterance.onerror = function () {
-          isPlaying = false;
-          playBtn.textContent = "Đọc truyện";
-        };
-
-        synth.speak(utterance);
-      }
-
-      playBtn.addEventListener("click", function () {
-        if (synth.paused) {
-          synth.resume();
-          isPlaying = true;
-          return;
-        }
-        isPlaying = true;
-        playBtn.textContent = "Đang đọc...";
-        speakFrom(currentIndex);
-      });
-
-      pauseBtn.addEventListener("click", function () {
-        if (!synth.speaking) return;
-        if (synth.paused) {
-          synth.resume();
-          isPlaying = true;
-          playBtn.textContent = "Đang đọc...";
-        } else {
-          synth.pause();
-          isPlaying = false;
-          playBtn.textContent = "Đã tạm dừng";
-        }
-      });
-
-      stopBtn.addEventListener("click", function () {
-        isPlaying = false;
-        currentIndex = 0;
-        synth.cancel();
-        playBtn.textContent = "Đọc truyện";
-      });
-
-      if (typeof synth.onvoiceschanged !== "undefined") {
-        synth.onvoiceschanged = pickVietnameseVoice;
-      }
-    })();
-  </script>
-
-</body>
-</html>
+          isPlaying = false

@@ -18,7 +18,7 @@
     main {
       max-width: 720px;
       margin: 0 auto;
-      padding: 24px 18px 100px;
+      padding: 24px 18px 80px;
     }
 
     header h1 {
@@ -64,16 +64,6 @@
       margin-bottom: 1.25em;
       text-align: left;
       color: #f2f2f2;
-      padding: 6px 10px;
-      border-radius: 6px;
-      border-left: 3px solid transparent;
-      transition: background-color 0.25s ease, border-color 0.25s ease;
-    }
-
-    .chapter-content p.active-paragraph {
-      background-color: #383838;
-      border-left-color: #6ea8fe;
-      color: #ffffff;
     }
   </style>
 </head>
@@ -232,9 +222,11 @@
       const stopBtn = document.getElementById("btn-stop");
       const voiceSelect = document.getElementById("voice-select");
       const speedSelect = document.getElementById("speed-select");
-      const paragraphElements = Array.from(document.querySelectorAll("#chapter-text p"));
+      const paragraphs = Array.from(document.querySelectorAll("#chapter-text p"))
+        .map(p => p.textContent.trim())
+        .filter(Boolean);
 
-      if (!synth || !paragraphElements.length) {
+      if (!synth || !paragraphs.length) {
         if (playBtn) playBtn.textContent = "Trình duyệt không hỗ trợ đọc";
         return;
       }
@@ -242,21 +234,6 @@
       let currentIndex = 0;
       let isPlaying = false;
       let availableVoices = [];
-
-      function clearHighlight() {
-        paragraphElements.forEach(el => el.classList.remove("active-paragraph"));
-      }
-
-      function highlightAndScroll(index) {
-        clearHighlight();
-        const target = paragraphElements[index];
-        if (!target) return;
-        target.classList.add("active-paragraph");
-        target.scrollIntoView({
-          behavior: "smooth",
-          block: "center"
-        });
-      }
 
       function populateVoices() {
         availableVoices = synth.getVoices() || [];
@@ -292,25 +269,17 @@
       }
 
       function speakFrom(index) {
-        if (index >= paragraphElements.length) {
+        if (index >= paragraphs.length) {
           isPlaying = false;
           currentIndex = 0;
-          clearHighlight();
           playBtn.textContent = "Đọc truyện";
           return;
         }
 
-        const text = paragraphElements[index].textContent.trim();
-        if (!text) {
-          speakFrom(index + 1);
-          return;
-        }
-
         currentIndex = index;
-        highlightAndScroll(currentIndex);
         synth.cancel();
 
-        const utterance = new SpeechSynthesisUtterance(text);
+        const utterance = new SpeechSynthesisUtterance(paragraphs[currentIndex]);
         utterance.lang = "vi-VN";
         const selectedVoice = pickSelectedVoice();
         if (selectedVoice) utterance.voice = selectedVoice;
@@ -323,4 +292,63 @@
         };
 
         utterance.onerror = function () {
-          isPlaying = false
+          isPlaying = false;
+          playBtn.textContent = "Đọc truyện";
+        };
+
+        synth.speak(utterance);
+      }
+
+      playBtn.addEventListener("click", function () {
+        if (synth.paused) {
+          synth.resume();
+          isPlaying = true;
+          playBtn.textContent = "Đang đọc...";
+          return;
+        }
+        isPlaying = true;
+        playBtn.textContent = "Đang đọc...";
+        speakFrom(currentIndex);
+      });
+
+      pauseBtn.addEventListener("click", function () {
+        if (!synth.speaking) return;
+        if (synth.paused) {
+          synth.resume();
+          isPlaying = true;
+          playBtn.textContent = "Đang đọc...";
+        } else {
+          synth.pause();
+          isPlaying = false;
+          playBtn.textContent = "Đã tạm dừng";
+        }
+      });
+
+      stopBtn.addEventListener("click", function () {
+        isPlaying = false;
+        currentIndex = 0;
+        synth.cancel();
+        playBtn.textContent = "Đọc truyện";
+      });
+
+      voiceSelect.addEventListener("change", function () {
+        if (isPlaying) {
+          speakFrom(currentIndex);
+        }
+      });
+
+      speedSelect.addEventListener("change", function () {
+        if (isPlaying) {
+          speakFrom(currentIndex);
+        }
+      });
+
+      populateVoices();
+      if (typeof synth.onvoiceschanged !== "undefined") {
+        synth.onvoiceschanged = populateVoices;
+      }
+    })();
+  </script>
+
+</body>
+</html>

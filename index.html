@@ -18,7 +18,7 @@
     main {
       max-width: 720px;
       margin: 0 auto;
-      padding: 24px 18px 110px;
+      padding: 24px 18px 80px;
     }
 
     header h1 {
@@ -51,11 +51,6 @@
       cursor: pointer;
     }
 
-    .reader-bar button.active-toggle {
-      background-color: #2d5a88;
-      border-color: #6ea8fe;
-    }
-
     .reader-bar select {
       max-width: 100%;
     }
@@ -69,15 +64,6 @@
       margin-bottom: 1.25em;
       text-align: left;
       color: #f2f2f2;
-      padding: 8px 12px;
-      border-radius: 6px;
-      border-left: 4px solid transparent;
-    }
-
-    .chapter-content p.active-paragraph {
-      background-color: #3a3a3a;
-      border-left-color: #6ea8fe;
-      color: #ffffff;
     }
   </style>
 </head>
@@ -93,7 +79,6 @@
         <button id="btn-play" type="button">Đọc truyện</button>
         <button id="btn-pause" type="button">Tạm dừng</button>
         <button id="btn-stop" type="button">Dừng</button>
-        <button id="btn-autoscroll" type="button" class="active-toggle">Tự cuộn: Bật</button>
 
         <select id="voice-select" aria-label="Chọn giọng đọc">
           <option value="">Giọng đọc mặc định</option>
@@ -112,7 +97,7 @@
       </div>
 
       <div class="chapter-content" id="chapter-text">
-        <p>Núi Thanh sơn!</p>
+        <p>Núi! Thanh sơn!</p>
 
         <p>Đây là một dãy núi lớn liên miên không dứt, như một con rồng còn sống kéo dài cả vùng đất mênh mông này, ở đấy có cỏ cây rậm rạp, còn có tiếng chim thú không ngừng vang lên.</p>
 
@@ -235,10 +220,11 @@
       const playBtn = document.getElementById("btn-play");
       const pauseBtn = document.getElementById("btn-pause");
       const stopBtn = document.getElementById("btn-stop");
-      const autoScrollBtn = document.getElementById("btn-autoscroll");
       const voiceSelect = document.getElementById("voice-select");
       const speedSelect = document.getElementById("speed-select");
-      const paragraphs = Array.from(document.querySelectorAll("#chapter-text p"));
+      const paragraphs = Array.from(document.querySelectorAll("#chapter-text p"))
+        .map(p => p.textContent.trim())
+        .filter(Boolean);
 
       if (!synth || !paragraphs.length) {
         if (playBtn) playBtn.textContent = "Trình duyệt không hỗ trợ đọc";
@@ -247,22 +233,7 @@
 
       let currentIndex = 0;
       let isPlaying = false;
-      let autoScroll = true;
       let voices = [];
-
-      function clearHighlight() {
-        paragraphs.forEach(p => p.classList.remove("active-paragraph"));
-      }
-
-      function highlightAndScroll(index) {
-        clearHighlight();
-        const p = paragraphs[index];
-        if (!p) return;
-        p.classList.add("active-paragraph");
-        if (autoScroll) {
-          p.scrollIntoView({ behavior: "auto", block: "center" });
-        }
-      }
 
       function loadVoices() {
         const list = synth.getVoices();
@@ -302,23 +273,13 @@
         if (index >= paragraphs.length) {
           isPlaying = false;
           currentIndex = 0;
-          clearHighlight();
           playBtn.textContent = "Đọc truyện";
           pauseBtn.textContent = "Tạm dừng";
           return;
         }
 
-        const text = paragraphs[index].textContent.trim();
-        if (!text) {
-          currentIndex = index + 1;
-          speakParagraph(currentIndex);
-          return;
-        }
-
         currentIndex = index;
-        highlightAndScroll(currentIndex);
-
-        const utter = new SpeechSynthesisUtterance(text);
+        const utter = new SpeechSynthesisUtterance(paragraphs[currentIndex]);
         utter.lang = "vi-VN";
         utter.rate = parseFloat(speedSelect.value) || 1;
 
@@ -348,7 +309,6 @@
           isPlaying = true;
           playBtn.textContent = "Đang đọc...";
           pauseBtn.textContent = "Tạm dừng";
-          highlightAndScroll(currentIndex);
           return;
         }
         synth.cancel();
@@ -366,7 +326,6 @@
           isPlaying = true;
           playBtn.textContent = "Đang đọc...";
           pauseBtn.textContent = "Tạm dừng";
-          highlightAndScroll(currentIndex);
         } else {
           synth.pause();
           isPlaying = false;
@@ -379,18 +338,8 @@
         isPlaying = false;
         currentIndex = 0;
         synth.cancel();
-        clearHighlight();
         playBtn.textContent = "Đọc truyện";
         pauseBtn.textContent = "Tạm dừng";
-      });
-
-      autoScrollBtn.addEventListener("click", function () {
-        autoScroll = !autoScroll;
-        autoScrollBtn.textContent = autoScroll ? "Tự cuộn: Bật" : "Tự cuộn: Tắt";
-        autoScrollBtn.classList.toggle("active-toggle", autoScroll);
-        if (autoScroll && isPlaying) {
-          highlightAndScroll(currentIndex);
-        }
       });
 
       speedSelect.addEventListener("change", function () {
